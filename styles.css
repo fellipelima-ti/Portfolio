@@ -761,6 +761,10 @@ body {
     background: linear-gradient(135deg, rgba(234, 179, 8, 0.16), rgba(167, 139, 250, 0.06));
 }
 
+.project-preview-8 {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(167, 139, 250, 0.06));
+}
+
 .project-preview-icon {
     font-size: 3.5rem;
     opacity: 0.9;
