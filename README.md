@@ -1,6 +1,6 @@
 # Portfólio - Fellipe Lima
 
-Portfólio pessoal de Fellipe Lima de Jesus, Desenvolvedor Full Stack Júnior.
+Portfólio pessoal de Fellipe Lima de Jesus, Desenvolvedor Full Stack Pleno.
 
 ## 🚀 Como visualizar
 
