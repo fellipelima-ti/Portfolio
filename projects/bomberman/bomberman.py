@@ -611,9 +611,10 @@ class Game:
 
     def update_bombs(self):
         for bomb in list(self.bombs):
-            prow, pcol = self.player.grid_pos()
-            if not bomb.armed and (prow, pcol) != (bomb.row, bomb.col):
-                bomb.armed = True
+            if not bomb.armed:
+                bomb_rect = pygame.Rect(*grid_to_px(bomb.row, bomb.col), TILE, TILE)
+                if not bomb_rect.colliderect(self.player.rect):
+                    bomb.armed = True
             if bomb.should_explode():
                 self.bombs.remove(bomb)
                 self.explode_bomb(bomb)
