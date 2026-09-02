@@ -36,10 +36,8 @@ Depois do deploy, você pode alterar o nome do site:
 
 ## ⚠️ Após publicar
 
-1. **Meta tags** – No `index.html`, substitua `SEU-SITE.netlify.app` pela sua URL real nas tags:
-   - `og:image`
-   - `og:url`
+1. ~~**Meta tags** – substituir `SEU-SITE.netlify.app` pela URL real nas tags `og:image`, `og:url`, `twitter:image` e `canonical`.~~ ✅ Já atualizado para `https://fellipedev.vercel.app/`. Se o domínio mudar, atualize essas 4 tags no `index.html`.
 
 2. **Footer** – Atualize o link "Ver código deste portfólio" para o repositório do portfólio (se criar um).
 
-3. **Links "Ver demo"** – Nos projetos que estiverem online, atualize os links de demo.
+3. **Links "Ver demo"** – TechStore, PetAgenda e ERP Oficina ainda não têm deploy próprio; assim que publicar cada um, adicione o botão "Demo" no card do projeto (`index.html`, seção `#projetos`).
