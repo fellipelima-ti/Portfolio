@@ -8,6 +8,7 @@ Controles:
     ESC          - sair
 """
 
+import math
 import random
 import sys
 
@@ -16,39 +17,70 @@ import pygame
 # ----------------------------------------------------------------------------
 # Configurações gerais
 # ----------------------------------------------------------------------------
-TILE = 40
+TILE = 44
 COLS = 15
 ROWS = 13
-HUD_HEIGHT = 56
+HUD_HEIGHT = 64
 WIDTH = COLS * TILE
 HEIGHT = ROWS * TILE + HUD_HEIGHT
 FPS = 60
 
 PLAYER_SPEED = 3
+PLAYER_MAX_SPEED = 5.5
 ENEMY_SPEED = 1.4
 
 BOMB_TIMER_MS = 2000
-EXPLOSION_MS = 400
+EXPLOSION_MS = 420
 RESPAWN_INVULN_MS = 1500
 
 BLOCK_DENSITY = 0.65
-POWERUP_CHANCE = 0.25
+POWERUP_CHANCE = 0.3
 
 EMPTY, WALL, BLOCK = "empty", "wall", "block"
 
-COLOR_BG = (24, 26, 38)
-COLOR_FLOOR = (40, 43, 61)
-COLOR_WALL = (70, 74, 96)
-COLOR_BLOCK = (140, 96, 60)
-COLOR_PLAYER = (72, 199, 142)
-COLOR_ENEMY = (214, 69, 90)
-COLOR_BOMB = (30, 30, 34)
-COLOR_FUSE = (240, 200, 60)
-COLOR_FIRE = (255, 140, 40)
-COLOR_HUD_BG = (16, 17, 26)
-COLOR_TEXT = (235, 235, 240)
-COLOR_POWER_RANGE = (250, 210, 60)
-COLOR_POWER_BOMB = (90, 170, 250)
+# -- paleta ---------------------------------------------------------------
+COLOR_BG = (12, 12, 18)
+COLOR_FLOOR = (64, 168, 82)
+COLOR_FLOOR_DARK = (54, 150, 72)
+COLOR_FLOOR_LIGHT = (78, 184, 96)
+
+COLOR_WALL = (150, 150, 160)
+COLOR_WALL_LIGHT = (196, 196, 206)
+COLOR_WALL_DARK = (104, 104, 114)
+
+COLOR_BLOCK = (198, 140, 84)
+COLOR_BLOCK_DARK = (150, 100, 54)
+COLOR_BLOCK_LINE = (120, 78, 42)
+
+COLOR_BOMB = (32, 32, 38)
+COLOR_BOMB_HILITE = (120, 120, 132)
+COLOR_FUSE = (96, 64, 40)
+COLOR_SPARK = (255, 214, 90)
+
+COLOR_FIRE_CORE = (255, 250, 210)
+COLOR_FIRE_MID = (255, 190, 60)
+COLOR_FIRE_OUTER = (232, 90, 40)
+
+COLOR_HUD_BG = (20, 18, 28)
+COLOR_HUD_ACCENT = (208, 58, 68)
+COLOR_TEXT = (240, 240, 246)
+COLOR_HEART = (224, 64, 82)
+
+COLOR_POWER_RANGE_BG = (235, 90, 60)
+COLOR_POWER_BOMB_BG = (40, 44, 58)
+COLOR_POWER_SPEED_BG = (60, 150, 210)
+
+PLAYER_BODY = (60, 140, 226)
+PLAYER_BODY_DARK = (36, 96, 168)
+PLAYER_FACE = (240, 238, 232)
+PLAYER_ANTENNA = (230, 70, 70)
+
+ENEMY_PALETTE = [
+    ((224, 78, 96), (168, 46, 62)),   # vermelho
+    ((240, 150, 48), (184, 104, 24)),  # laranja
+    ((176, 96, 224), (120, 56, 168)),  # roxo
+    ((96, 196, 128), (52, 140, 82)),   # verde
+]
 
 
 def grid_to_px(row, col):
@@ -59,6 +91,59 @@ def px_to_grid(x, y):
     return int((y - HUD_HEIGHT) // TILE), int(x // TILE)
 
 
+# ----------------------------------------------------------------------------
+# Tiles pré-renderizados (grama / parede / bloco), estilo retrô em blocos
+# ----------------------------------------------------------------------------
+def _make_floor_variant(seed):
+    surf = pygame.Surface((TILE, TILE))
+    surf.fill(COLOR_FLOOR)
+    rng = random.Random(seed)
+    for _ in range(7):
+        x = rng.randint(3, TILE - 5)
+        y = rng.randint(3, TILE - 5)
+        shade = COLOR_FLOOR_DARK if rng.random() < 0.65 else COLOR_FLOOR_LIGHT
+        pygame.draw.line(surf, shade, (x, y), (x, y - rng.randint(2, 4)), 1)
+    pygame.draw.line(surf, COLOR_FLOOR_DARK, (0, TILE - 1), (TILE, TILE - 1), 1)
+    pygame.draw.line(surf, COLOR_FLOOR_DARK, (TILE - 1, 0), (TILE - 1, TILE), 1)
+    return surf
+
+
+def _make_wall_tile():
+    surf = pygame.Surface((TILE, TILE))
+    surf.fill(COLOR_WALL)
+    b = 4
+    pygame.draw.rect(surf, COLOR_WALL_LIGHT, (0, 0, TILE, b))
+    pygame.draw.rect(surf, COLOR_WALL_LIGHT, (0, 0, b, TILE))
+    pygame.draw.rect(surf, COLOR_WALL_DARK, (0, TILE - b, TILE, b))
+    pygame.draw.rect(surf, COLOR_WALL_DARK, (TILE - b, 0, b, TILE))
+    for (x, y) in [(10, 10), (TILE - 10, 10), (10, TILE - 10), (TILE - 10, TILE - 10)]:
+        pygame.draw.circle(surf, COLOR_WALL_DARK, (x, y), 2)
+    return surf
+
+
+def _make_block_tile():
+    surf = pygame.Surface((TILE, TILE))
+    surf.fill(COLOR_BLOCK)
+    half = TILE // 2
+    quarter = TILE // 4
+    pygame.draw.line(surf, COLOR_BLOCK_LINE, (0, half), (TILE, half), 2)
+    pygame.draw.line(surf, COLOR_BLOCK_LINE, (half, 0), (half, half), 2)
+    pygame.draw.line(surf, COLOR_BLOCK_LINE, (quarter, half), (quarter, TILE), 2)
+    pygame.draw.line(surf, COLOR_BLOCK_LINE, (half + quarter, half), (half + quarter, TILE), 2)
+    pygame.draw.rect(surf, COLOR_BLOCK_DARK, surf.get_rect(), 2)
+    pygame.draw.line(surf, (220, 170, 116), (2, 2), (TILE - 3, 2), 1)
+    return surf
+
+
+class TileArt:
+    """Cache dos tiles pré-renderizados do mapa (gerado uma vez por partida)."""
+
+    def __init__(self):
+        self.floor_variants = [_make_floor_variant(i) for i in range(5)]
+        self.wall = _make_wall_tile()
+        self.block = _make_block_tile()
+
+
 class Grid:
     """Mapa do jogo: paredes fixas nas bordas/pilares e blocos destrutíveis aleatórios."""
 
@@ -66,6 +151,11 @@ class Grid:
         self.cells = [[EMPTY for _ in range(COLS)] for _ in range(ROWS)]
         self._build_walls()
         self._build_blocks(safe_corners)
+        self.art = TileArt()
+        self.floor_index = [
+            [random.randrange(len(self.art.floor_variants)) for _ in range(COLS)]
+            for _ in range(ROWS)
+        ]
 
     def _build_walls(self):
         for r in range(ROWS):
@@ -106,24 +196,24 @@ class Grid:
         for r in range(ROWS):
             for c in range(COLS):
                 x, y = grid_to_px(r, c)
-                rect = pygame.Rect(x, y, TILE, TILE)
-                pygame.draw.rect(surface, COLOR_FLOOR, rect)
+                surface.blit(self.art.floor_variants[self.floor_index[r][c]], (x, y))
                 cell = self.cells[r][c]
                 if cell == WALL:
-                    pygame.draw.rect(surface, COLOR_WALL, rect)
+                    surface.blit(self.art.wall, (x, y))
                 elif cell == BLOCK:
-                    inner = rect.inflate(-4, -4)
-                    pygame.draw.rect(surface, COLOR_BLOCK, inner, border_radius=4)
+                    surface.blit(self.art.block, (x, y))
 
 
 class Entity:
     """Base para Player/Enemy: posição em pixels + colisão contra o grid."""
 
-    def __init__(self, row, col, radius, speed):
+    def __init__(self, row, col, speed):
         self.x, self.y = grid_to_px(row, col)
-        self.radius = radius
         self.speed = speed
         self.alive = True
+        self.facing = (0, 1)
+        self.moving = False
+        self.walk_phase = 0.0
 
     @property
     def rect(self):
@@ -136,6 +226,11 @@ class Entity:
         return px_to_grid(cx, cy)
 
     def try_move(self, dx, dy, grid, bombs):
+        if dx or dy:
+            fx = 1 if dx > 0 else -1 if dx < 0 else 0
+            fy = 1 if dy > 0 else -1 if dy < 0 else 0
+            self.facing = (fx, fy)
+
         new_x = self.x + dx
         new_y = self.y + dy
         test_rect = pygame.Rect(new_x + 5, new_y + 5, TILE - 10, TILE - 10)
@@ -149,17 +244,68 @@ class Entity:
         for (px, py) in corners:
             row, col = px_to_grid(px, py)
             if grid.is_solid(row, col):
+                self.moving = False
                 return False
             for bomb in bombs:
                 if bomb.armed and bomb.row == row and bomb.col == col:
+                    self.moving = False
                     return False
+
         self.x, self.y = new_x, new_y
+        if dx or dy:
+            self.moving = True
+            self.walk_phase += 0.35
+        else:
+            self.moving = False
         return True
+
+
+def _draw_bomber(surface, cx, cy, facing, walk_phase, moving, body, body_dark, antenna):
+    """Desenha um personagem 'bomber' arredondado (jogador), estilo retrô."""
+    r = TILE // 2 - 3
+    bob = 1 if (moving and int(walk_phase * 2) % 2 == 0) else 0
+    cy -= bob
+
+    # sombra
+    shadow = pygame.Surface((r * 2, r // 2), pygame.SRCALPHA)
+    pygame.draw.ellipse(shadow, (0, 0, 0, 90), shadow.get_rect())
+    surface.blit(shadow, (cx - r, cy + r - 2))
+
+    fx, fy = facing
+    step = math.sin(walk_phase) * 3 if moving else 0
+
+    # pés
+    foot_r = 4
+    pygame.draw.ellipse(surface, body_dark, (cx - r + 4, cy + r - 6 + step, foot_r * 2, foot_r))
+    pygame.draw.ellipse(surface, body_dark, (cx + r - 4 - foot_r * 2, cy + r - 6 - step, foot_r * 2, foot_r))
+
+    # antena
+    pygame.draw.line(surface, body_dark, (cx, cy - r + 2), (cx, cy - r - 6), 2)
+    pygame.draw.circle(surface, antenna, (cx, cy - r - 7), 3)
+
+    # corpo
+    pygame.draw.circle(surface, body_dark, (cx, cy), r)
+    pygame.draw.circle(surface, body, (cx, cy), r - 2)
+
+    # mãos
+    pygame.draw.circle(surface, PLAYER_FACE, (cx - r + 2, cy + 2), 4)
+    pygame.draw.circle(surface, PLAYER_FACE, (cx + r - 2, cy + 2), 4)
+
+    # rosto
+    face_rect = pygame.Rect(0, 0, r * 1.5, r * 1.1)
+    face_rect.center = (cx, cy + 1)
+    pygame.draw.ellipse(surface, PLAYER_FACE, face_rect)
+
+    eye_dx = 3 * fx
+    eye_dy = 2 * fy
+    eye_y = cy - 1 + eye_dy
+    pygame.draw.circle(surface, (30, 30, 34), (cx - 5 + eye_dx, eye_y), 2)
+    pygame.draw.circle(surface, (30, 30, 34), (cx + 5 + eye_dx, eye_y), 2)
 
 
 class Player(Entity):
     def __init__(self, row, col):
-        super().__init__(row, col, TILE // 2 - 5, PLAYER_SPEED)
+        super().__init__(row, col, PLAYER_SPEED)
         self.lives = 3
         self.score = 0
         self.bomb_range = 2
@@ -180,15 +326,19 @@ class Player(Entity):
             return
         cx = int(self.x + TILE / 2)
         cy = int(self.y + TILE / 2)
-        pygame.draw.circle(surface, COLOR_PLAYER, (cx, cy), self.radius)
-        pygame.draw.circle(surface, (20, 90, 60), (cx, cy), self.radius, 2)
+        _draw_bomber(
+            surface, cx, cy, self.facing, self.walk_phase, self.moving,
+            PLAYER_BODY, PLAYER_BODY_DARK, PLAYER_ANTENNA,
+        )
 
 
 class Enemy(Entity):
-    def __init__(self, row, col):
-        super().__init__(row, col, TILE // 2 - 8, ENEMY_SPEED)
+    def __init__(self, row, col, palette_index=0):
+        super().__init__(row, col, ENEMY_SPEED)
         self.dir = random.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])
         self.change_dir_at = 0
+        self.body, self.body_dark = ENEMY_PALETTE[palette_index % len(ENEMY_PALETTE)]
+        self.horned = palette_index % 2 == 1
 
     def update(self, grid, bombs):
         now = pygame.time.get_ticks()
@@ -200,15 +350,43 @@ class Enemy(Entity):
         moved = self.try_move(dx * self.speed, dy * self.speed, grid, bombs)
         if not moved:
             self.change_dir_at = 0
+        if dx or dy:
+            self.walk_phase += 0.3
 
     def draw(self, surface):
         cx = int(self.x + TILE / 2)
         cy = int(self.y + TILE / 2)
-        pygame.draw.circle(surface, COLOR_ENEMY, (cx, cy), self.radius)
-        pygame.draw.circle(surface, (90, 20, 30), (cx, cy), self.radius, 2)
-        eye_off = 5
-        pygame.draw.circle(surface, (255, 255, 255), (cx - eye_off, cy - 2), 3)
-        pygame.draw.circle(surface, (255, 255, 255), (cx + eye_off, cy - 2), 3)
+        r = TILE // 2 - 6
+        bob = abs(math.sin(self.walk_phase)) * 2
+
+        shadow = pygame.Surface((r * 2, r // 2), pygame.SRCALPHA)
+        pygame.draw.ellipse(shadow, (0, 0, 0, 90), shadow.get_rect())
+        surface.blit(shadow, (cx - r, cy + r - 1))
+
+        body_rect = pygame.Rect(0, 0, r * 2, r * 1.7)
+        body_rect.center = (cx, cy - bob)
+
+        if self.horned:
+            pygame.draw.polygon(surface, self.body_dark, [
+                (cx - r + 4, body_rect.top + 4), (cx - r + 2, body_rect.top - 6), (cx - r + 9, body_rect.top + 2),
+            ])
+            pygame.draw.polygon(surface, self.body_dark, [
+                (cx + r - 4, body_rect.top + 4), (cx + r - 2, body_rect.top - 6), (cx + r - 9, body_rect.top + 2),
+            ])
+
+        pygame.draw.ellipse(surface, self.body_dark, body_rect.inflate(4, 4))
+        pygame.draw.ellipse(surface, self.body, body_rect)
+
+        # pezinhos
+        foot_y = body_rect.bottom - 4
+        pygame.draw.ellipse(surface, self.body_dark, (cx - r + 3, foot_y, 8, 5))
+        pygame.draw.ellipse(surface, self.body_dark, (cx + r - 11, foot_y, 8, 5))
+
+        # olhos
+        eye_y = body_rect.centery - 2
+        for ex in (cx - 6, cx + 6):
+            pygame.draw.circle(surface, (250, 250, 250), (ex, eye_y), 5)
+            pygame.draw.circle(surface, (20, 20, 20), (ex, eye_y), 2)
 
 
 class Bomb:
@@ -224,31 +402,104 @@ class Bomb:
         return pygame.time.get_ticks() - self.placed_at >= BOMB_TIMER_MS
 
     def draw(self, surface):
+        now = pygame.time.get_ticks()
+        elapsed = now - self.placed_at
+        frac = min(1.0, elapsed / BOMB_TIMER_MS)
+        period = max(60, 220 - int(160 * frac))
+        phase = (now % period) / period
+        scale = 1 + 0.1 * math.sin(phase * 2 * math.pi)
+
         x, y = grid_to_px(self.row, self.col)
         cx, cy = x + TILE // 2, y + TILE // 2
-        pulse = 3 if (pygame.time.get_ticks() // 200) % 2 == 0 else 0
-        pygame.draw.circle(surface, COLOR_BOMB, (cx, cy), TILE // 2 - 8 + pulse)
-        pygame.draw.line(surface, COLOR_FUSE, (cx, cy - TILE // 2 + 6), (cx + 4, cy - TILE // 2 - 2), 2)
+        base_r = TILE // 2 - 9
+        r = int(base_r * scale)
+
+        color = COLOR_BOMB
+        if frac > 0.7:
+            color = (60, 24, 24) if int(phase * 2) % 2 == 0 else COLOR_BOMB
+
+        pygame.draw.circle(surface, color, (cx, cy), r)
+        pygame.draw.circle(surface, COLOR_BOMB_HILITE, (cx - r // 3, cy - r // 3), max(2, r // 4))
+
+        fuse_top = (cx + 2, cy - base_r)
+        fuse_end = (cx + 6, cy - base_r - 8)
+        pygame.draw.line(surface, COLOR_FUSE, fuse_top, fuse_end, 2)
+        spark_r = 3 + (1 if int(now / 90) % 2 == 0 else 0)
+        pygame.draw.circle(surface, COLOR_SPARK, fuse_end, spark_r)
 
 
 class Explosion:
+    """Guarda as células afetadas com um 'tipo' (centro/meio/ponta) para desenhar como cruz de fogo."""
+
     def __init__(self, tiles):
-        self.tiles = tiles
+        self.tiles = tiles  # lista de (row, col, kind)
         self.created_at = pygame.time.get_ticks()
+
+    def coords(self):
+        return {(r, c) for (r, c, _kind) in self.tiles}
 
     def is_done(self):
         return pygame.time.get_ticks() - self.created_at >= EXPLOSION_MS
 
     def draw(self, surface):
-        for (r, c) in self.tiles:
+        pulse = 1 + 0.06 * math.sin(pygame.time.get_ticks() / 45)
+        for (r, c, kind) in self.tiles:
             x, y = grid_to_px(r, c)
-            rect = pygame.Rect(x + 3, y + 3, TILE - 6, TILE - 6)
-            pygame.draw.rect(surface, COLOR_FIRE, rect, border_radius=6)
+            rect = pygame.Rect(x, y, TILE, TILE)
+            self._draw_tile(surface, rect, kind, pulse)
+
+    @staticmethod
+    def _draw_tile(surface, rect, kind, pulse):
+        cx, cy = rect.center
+        w = int(rect.width * pulse)
+
+        if kind == "center":
+            bar_th = int(w * 0.55)
+            horiz = pygame.Rect(0, 0, w, bar_th)
+            horiz.center = (cx, cy)
+            vert = pygame.Rect(0, 0, bar_th, w)
+            vert.center = (cx, cy)
+            pygame.draw.rect(surface, COLOR_FIRE_OUTER, horiz, border_radius=bar_th // 2)
+            pygame.draw.rect(surface, COLOR_FIRE_OUTER, vert, border_radius=bar_th // 2)
+            pygame.draw.circle(surface, COLOR_FIRE_MID, (cx, cy), int(w * 0.32))
+            pygame.draw.circle(surface, COLOR_FIRE_CORE, (cx, cy), int(w * 0.16))
+            return
+
+        vertical = kind.endswith("up") or kind.endswith("down")
+        is_end = kind.startswith("end")
+        bar_th = int(w * 0.5)
+
+        if vertical:
+            bar = pygame.Rect(0, 0, bar_th, w)
+        else:
+            bar = pygame.Rect(0, 0, w, bar_th)
+        bar.center = (cx, cy)
+        pygame.draw.rect(surface, COLOR_FIRE_OUTER, bar, border_radius=bar_th // 2)
+
+        inner_th = int(bar_th * 0.55)
+        if vertical:
+            inner = pygame.Rect(0, 0, inner_th, w)
+        else:
+            inner = pygame.Rect(0, 0, w, inner_th)
+        inner.center = (cx, cy)
+        pygame.draw.rect(surface, COLOR_FIRE_MID, inner, border_radius=inner_th // 2)
+
+        if is_end:
+            tip_offset = bar_th * 0.35
+            tips = {
+                "end-up": (cx, rect.top + tip_offset),
+                "end-down": (cx, rect.bottom - tip_offset),
+                "end-left": (rect.left + tip_offset, cy),
+                "end-right": (rect.right - tip_offset, cy),
+            }
+            tip = tips[kind]
+            pygame.draw.circle(surface, COLOR_FIRE_CORE, (int(tip[0]), int(tip[1])), int(bar_th * 0.38))
 
 
 class PowerUp:
     KIND_RANGE = "range"
     KIND_BOMB = "bomb"
+    KIND_SPEED = "speed"
 
     def __init__(self, row, col, kind):
         self.row = row
@@ -258,9 +509,36 @@ class PowerUp:
     def draw(self, surface):
         x, y = grid_to_px(self.row, self.col)
         cx, cy = x + TILE // 2, y + TILE // 2
-        color = COLOR_POWER_RANGE if self.kind == self.KIND_RANGE else COLOR_POWER_BOMB
-        pygame.draw.circle(surface, color, (cx, cy), TILE // 2 - 12)
-        pygame.draw.circle(surface, (10, 10, 10), (cx, cy), TILE // 2 - 12, 2)
+        bob = math.sin(pygame.time.get_ticks() / 220 + self.col) * 2
+        cy = int(cy + bob)
+
+        badge = pygame.Rect(0, 0, TILE - 12, TILE - 12)
+        badge.center = (cx, cy)
+
+        if self.kind == self.KIND_RANGE:
+            bg, border = COLOR_POWER_RANGE_BG, (255, 220, 150)
+        elif self.kind == self.KIND_SPEED:
+            bg, border = COLOR_POWER_SPEED_BG, (210, 240, 255)
+        else:
+            bg, border = COLOR_POWER_BOMB_BG, (200, 200, 210)
+
+        pygame.draw.rect(surface, bg, badge, border_radius=6)
+        pygame.draw.rect(surface, border, badge, 2, border_radius=6)
+
+        if self.kind == self.KIND_RANGE:
+            pygame.draw.polygon(surface, COLOR_FIRE_CORE, [
+                (cx, cy - 7), (cx - 5, cy + 2), (cx - 2, cy + 2),
+                (cx - 4, cy + 7), (cx + 5, cy - 1), (cx + 1, cy - 1),
+            ])
+        elif self.kind == self.KIND_SPEED:
+            pygame.draw.polygon(surface, (255, 240, 120), [
+                (cx - 2, cy - 8), (cx + 4, cy - 1), (cx, cy - 1),
+                (cx + 3, cy + 8), (cx - 5, cy + 1), (cx - 1, cy + 1),
+            ])
+        else:
+            pygame.draw.circle(surface, COLOR_BOMB, (cx, cy + 2), 6)
+            pygame.draw.circle(surface, COLOR_BOMB_HILITE, (cx - 2, cy), 2)
+            pygame.draw.line(surface, COLOR_FUSE, (cx + 2, cy - 4), (cx + 5, cy - 8), 2)
 
 
 class Game:
@@ -269,7 +547,7 @@ class Game:
         pygame.display.set_caption("Bomberman Mini")
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
-        self.font = pygame.font.SysFont("consolas", 22, bold=True)
+        self.font = pygame.font.SysFont("consolas", 20, bold=True)
         self.big_font = pygame.font.SysFont("consolas", 44, bold=True)
         self.reset()
 
@@ -277,7 +555,7 @@ class Game:
         corners = [(1, 1), (1, COLS - 2), (ROWS - 2, 1), (ROWS - 2, COLS - 2)]
         self.grid = Grid(corners)
         self.player = Player(1, 1)
-        self.enemies = [Enemy(r, c) for (r, c) in corners[1:]]
+        self.enemies = [Enemy(r, c, i) for i, (r, c) in enumerate(corners[1:])]
         self.bombs = []
         self.explosions = []
         self.powerups = []
@@ -295,30 +573,39 @@ class Game:
         self.player.active_bombs += 1
 
     def explode_bomb(self, bomb):
-        tiles = [(bomb.row, bomb.col)]
-        for (dr, dc) in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+        tiles = [(bomb.row, bomb.col, "center")]
+        directions = [(-1, 0, "up"), (1, 0, "down"), (0, -1, "left"), (0, 1, "right")]
+
+        for (dr, dc, name) in directions:
             for step in range(1, bomb.range + 1):
                 r, c = bomb.row + dr * step, bomb.col + dc * step
                 if r < 0 or c < 0 or r >= ROWS or c >= COLS:
                     break
                 if self.grid.cells[r][c] == WALL:
                     break
-                tiles.append((r, c))
+
+                is_last = step == bomb.range
                 if self.grid.cells[r][c] == BLOCK:
                     self.grid.destroy_block(r, c)
                     if random.random() < POWERUP_CHANCE:
-                        kind = random.choice([PowerUp.KIND_RANGE, PowerUp.KIND_BOMB])
+                        kind = random.choice([PowerUp.KIND_RANGE, PowerUp.KIND_BOMB, PowerUp.KIND_SPEED])
                         self.powerups.append(PowerUp(r, c, kind))
+                    is_last = True
+
+                kind = f"end-{name}" if is_last else f"mid-{name}"
+                tiles.append((r, c, kind))
+                if is_last:
                     break
 
         self.explosions.append(Explosion(tiles))
         bomb.owner.active_bombs = max(0, bomb.owner.active_bombs - 1)
 
         # reação em cadeia: outras bombas na área explodem também
+        affected = {(r, c) for (r, c, _k) in tiles}
         for other in list(self.bombs):
             if other is bomb:
                 continue
-            if (other.row, other.col) in tiles and other in self.bombs:
+            if (other.row, other.col) in affected and other in self.bombs:
                 self.bombs.remove(other)
                 self.explode_bomb(other)
 
@@ -336,7 +623,7 @@ class Game:
     def burning_tiles(self):
         tiles = set()
         for explosion in self.explosions:
-            tiles.update(explosion.tiles)
+            tiles.update(explosion.coords())
         return tiles
 
     # -- update principal --------------------------------------------------
@@ -351,8 +638,7 @@ class Game:
         elif keys[pygame.K_DOWN] or keys[pygame.K_s]:
             dy = self.player.speed
 
-        if dx or dy:
-            self.player.try_move(dx, dy, self.grid, self.bombs)
+        self.player.try_move(dx, dy, self.grid, self.bombs)
 
     def update(self):
         if self.state != "playing":
@@ -389,6 +675,8 @@ class Game:
             if powerup.row == prow and powerup.col == pcol:
                 if powerup.kind == PowerUp.KIND_RANGE:
                     self.player.bomb_range += 1
+                elif powerup.kind == PowerUp.KIND_SPEED:
+                    self.player.speed = min(PLAYER_MAX_SPEED, self.player.speed + 0.6)
                 else:
                     self.player.max_bombs += 1
                 self.powerups.remove(powerup)
@@ -399,14 +687,30 @@ class Game:
             self.player.respawn()
 
     # -- desenho -------------------------------------------------------
+    def _draw_heart(self, x, y, size, filled):
+        color = COLOR_HEART if filled else (70, 60, 66)
+        r = size // 4
+        pygame.draw.circle(self.screen, color, (x - r, y), r)
+        pygame.draw.circle(self.screen, color, (x + r, y), r)
+        pygame.draw.polygon(self.screen, color, [
+            (x - size // 2, y), (x + size // 2, y), (x, y + size // 2 + 1),
+        ])
+
     def draw_hud(self):
         pygame.draw.rect(self.screen, COLOR_HUD_BG, (0, 0, WIDTH, HUD_HEIGHT))
-        lives_txt = self.font.render(f"Vidas: {self.player.lives}", True, COLOR_TEXT)
-        score_txt = self.font.render(f"Pontos: {self.player.score}", True, COLOR_TEXT)
-        enemies_txt = self.font.render(f"Inimigos: {len(self.enemies)}", True, COLOR_TEXT)
-        self.screen.blit(lives_txt, (12, 16))
-        self.screen.blit(score_txt, (150, 16))
-        self.screen.blit(enemies_txt, (320, 16))
+        pygame.draw.rect(self.screen, COLOR_HUD_ACCENT, (0, HUD_HEIGHT - 3, WIDTH, 3))
+
+        for i in range(3):
+            self._draw_heart(24 + i * 24, HUD_HEIGHT // 2 - 4, 16, i < self.player.lives)
+
+        score_txt = self.font.render(f"{self.player.score:05d}", True, COLOR_TEXT)
+        self.screen.blit(score_txt, (WIDTH // 2 - score_txt.get_width() // 2, 12))
+
+        enemies_txt = self.font.render(f"x{len(self.enemies)}", True, COLOR_TEXT)
+        self.screen.blit(enemies_txt, (WIDTH - enemies_txt.get_width() - 44, 20))
+        pygame.draw.circle(self.screen, ENEMY_PALETTE[0][0], (WIDTH - 56, 30), 8)
+        pygame.draw.circle(self.screen, (250, 250, 250), (WIDTH - 59, 28), 2)
+        pygame.draw.circle(self.screen, (250, 250, 250), (WIDTH - 53, 28), 2)
 
     def draw_center_message(self, title, subtitle):
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
