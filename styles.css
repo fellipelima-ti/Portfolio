@@ -351,6 +351,7 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
+    min-width: 0;
 }
 
 .code-block {
@@ -358,6 +359,8 @@ body {
     border: 1px solid var(--border);
     border-radius: 12px;
     overflow: hidden;
+    max-width: 100%;
+    min-width: 0;
     font-family: var(--font-mono);
     font-size: 0.95rem;
     line-height: 1.8;
@@ -1215,9 +1218,11 @@ body {
 
     .hero-visual {
         order: -1;
+        width: 100%;
     }
 
     .code-block {
+        width: 100%;
         font-size: 0.8rem;
         padding: 1rem 1.25rem;
     }
