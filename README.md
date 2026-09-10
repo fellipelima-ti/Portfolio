@@ -22,7 +22,7 @@ portifolio fellipe/
 - **Hero** - Apresentação com CTA
 - **Sobre** - Resumo profissional
 - **Habilidades** - Competências técnicas
-- **Projetos** - ERP Oficina, PetAgenda (SaaS), TechStore (E-commerce), Sistema Industrial, Aplicativo de Gestão Financeira, Troca de Turno e Jogo da Velha
+- **Projetos** - ERP Oficina, PetAgenda (SaaS), TechStore (E-commerce), Sistema Industrial, Aplicativo de Gestão Financeira e Troca de Turno
 - **Experiência** - Histórico profissional e formação
 - **Contato** - Email, telefone, GitHub e localização
 
